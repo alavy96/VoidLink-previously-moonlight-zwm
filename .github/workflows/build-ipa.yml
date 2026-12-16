@@ -1,0 +1,51 @@
+name: Build Unsigned VoidLink IPA
+
+on:
+  push:
+    branches: [ "Integration" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Unsigned VoidLink IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup deps (if present)
+        run: |
+          if [ -f setup-deps.py ]; then
+            python3 setup-deps.py
+          fi
+
+      - name: Build VoidLink (unsigned Release archive)
+        run: |
+          xcodebuild \
+            -project VoidLink.xcodeproj \
+            -scheme VoidLink \
+            -sdk iphoneos \
+            -configuration Release \
+            archive \
+            -archivePath "$PWD/build/VoidLink.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package VoidLink-unsigned.ipa
+        run: |
+          mkdir -p build/IPA/Payload
+          cp -R build/VoidLink.xcarchive/Products/Applications/*.app build/IPA/Payload/
+          ls -la build/IPA/Payload
+          (cd build/IPA && zip -r ../../build/VoidLink-unsigned.ipa Payload)
+          ls -lh build/VoidLink-unsigned.ipa
+
+      - name: Upload VoidLink-unsigned.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoidLink-unsigned.ipa
+          path: build/VoidLink-unsigned.ipa
