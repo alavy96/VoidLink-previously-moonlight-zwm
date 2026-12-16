@@ -139,6 +139,9 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     UIActivityIndicatorView *_spinner;
     BOOL _magnifierViewportInteractionActive;
     BOOL _userIsInteracting;
+    BOOL _duoTabletopModeActive;
+    BOOL _keyboardOpenedByDuoTabletop;
+    BOOL _duoTabletopKeyboardAttempted;
     bool viewIsBeingResized;
     WidgetCanvasView *_widgetCanvas;
     bool previousOnScreenWidgetEnabled;
@@ -675,13 +678,76 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 #endif
 }
 
+- (BOOL)isDuoTabletopModeActive {
+#if TARGET_OS_TV
+    return NO;
+#else
+    CGSize size = self.view.bounds.size;
+    return PublicUtils.isFoldableIPhone
+        && PublicUtils.hingeStatus == VLHingeStatusPartiallyOpen
+        && size.height > size.width;
+#endif
+}
+
+- (void)handleHingeStatusDidChange:(NSNotification *)notification {
+    (void)notification;
+    [self updateDuoTabletopMode];
+}
+
+- (void)updateDuoTabletopMode {
+#if !TARGET_OS_TV
+    if (!self.isViewLoaded || !_streamView) return;
+    BOOL active = [self isDuoTabletopModeActive];
+    if (active == _duoTabletopModeActive) {
+        if (active) {
+            [self applyRestingStreamViewOffsetIfAtRest];
+            if (_streamConnected && !_duoTabletopKeyboardAttempted && !self.mainFrameViewcontroller.settingsViewExpanded) {
+                _duoTabletopKeyboardAttempted = YES;
+                if (![_streamView isSoftKeyboardVisible]) {
+                    _keyboardOpenedByDuoTabletop = YES;
+                    [_streamView setDuoTabletopKeyboardVisible:YES];
+                }
+            }
+        }
+        return;
+    }
+    _duoTabletopModeActive = active;
+    if (active) {
+        _duoTabletopKeyboardAttempted = NO;
+        if (_scrollView && fabs(_scrollView.zoomScale - 1.0f) > 0.001f) {
+            [_scrollView setZoomScale:1.0f animated:YES];
+        }
+        _appliedRestingOffset = [self restingStreamViewOffset];
+        if (_scrollView) {
+            _scrollView.contentOffset = _appliedRestingOffset;
+            [self syncMagnifierStateFromScrollView];
+        }
+        if (_streamConnected && !self.mainFrameViewcontroller.settingsViewExpanded) {
+            _duoTabletopKeyboardAttempted = YES;
+            if (![_streamView isSoftKeyboardVisible]) {
+                _keyboardOpenedByDuoTabletop = YES;
+                [_streamView setDuoTabletopKeyboardVisible:YES];
+            }
+        }
+    } else {
+        _duoTabletopKeyboardAttempted = NO;
+        if (_keyboardOpenedByDuoTabletop) {
+            _keyboardOpenedByDuoTabletop = NO;
+            [_streamView setDuoTabletopKeyboardVisible:NO];
+        }
+        [self applyRestingStreamViewOffsetIfAtRest];
+    }
+#endif
+}
+
 // "Portrait Stream Position" (Others): in portrait, the unzoomed stream is moved up (+) or down (-) by a percentage
 // of how far it can go before its edge reaches the safe area (camera island / home indicator).
-// The Portrait Stream Position percentage in effect now: 0 in landscape.
+// The Portrait Stream Position percentage in effect now: 0 in landscape, 100 in Duo tabletop mode.
 - (CGFloat)portraitStreamOffsetPercent {
 #if TARGET_OS_TV
     return 0;
 #else
+    if ([self isDuoTabletopModeActive]) return 100.0f;
     CGFloat percent = MIN(MAX(_settings.portraitStreamOffset.floatValue, -100.0f), 100.0f);
     CGSize size = self.view.bounds.size;
     if (fabs(percent) < 0.5f || size.height <= size.width) return 0;
@@ -1105,6 +1171,11 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
                                              selector:@selector(keyboardDidHide)
                                                  name:UIKeyboardDidHideNotification
                                                object:nil];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleHingeStatusDidChange:)
+                                                 name:PublicUtils.hingeStatusDidChangeNotification
+                                               object:nil];
 #endif
 
     [safeTimer start];
@@ -1495,6 +1566,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     [_widgetCanvas updateLayoutInBounds:self.view.bounds];
 #if !TARGET_OS_TV
     [self bringFloatingKeyboardButtonToFront];
+    [self updateDuoTabletopMode];
     [_floatingKeyboardButton restorePosition];
 #endif
 }

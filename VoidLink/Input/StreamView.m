@@ -410,6 +410,17 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 #endif
 
+- (BOOL)isDuoTabletopMode {
+#if TARGET_OS_TV
+    return NO;
+#else
+    CGSize size = self.window ? self.window.bounds.size : self.bounds.size;
+    return PublicUtils.isFoldableIPhone
+        && PublicUtils.hingeStatus == VLHingeStatusPartiallyOpen
+        && size.height > size.width;
+#endif
+}
+
 - (void)keyboardWillShow:(NSNotification *)notification{
 #if TARGET_OS_TV
     (void)notification;
@@ -417,6 +428,19 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     // NSLog(@"keyboard will show markmark %f", CACurrentMediaTime());
     dockedKeyboardActionDetected = true;
     NSLog(@"keyboard will show markmark %d", isInputingText);
+
+    // In iPhone Duo portrait tabletop mode (partially open), the stream is pinned to the top half
+    // above the crease and the keyboard occupies the bottom half: never lift or occlude-pan the stream.
+    if ([self isDuoTabletopMode] && keyInputField.isFirstResponder) {
+        isInputingText = true;
+        HeightViewLiftedTo = 0;
+        keyboardLiftedByCursorMode = NO;
+        [RelativeTouchGestureHandler updateKeyboardOcclusion:0];
+        [self refreshKeyboardToggleRecognizer:settings.keyboardToggleFingers.intValue];
+        if (keyboardToggleTip.superview && !keyboardToggleTip.hidden) [OnScreenWidgetView restoreFromTemporaryHideAll];
+        [keyboardToggleTip removeFromSuperview];
+        return;
+    }
     
     // Also called for keyboard frame changes; only handle our own input field while it's active.
     if([self cursorKeyboardModeActive] && keyInputField.isFirstResponder){
@@ -715,6 +739,20 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 - (void)toggleSoftKeyboardFromButton{
     if(isInputingText) [self toggleKeyboard];
     else [self readyToBringUpSoftKeyboardByToolbox];
+}
+
+- (BOOL)isSoftKeyboardVisible{
+    return isInputingText || keyInputField.isFirstResponder;
+}
+
+- (void)setDuoTabletopKeyboardVisible:(BOOL)visible{
+#if !TARGET_OS_TV
+    if (visible && ![self isSoftKeyboardVisible]) {
+        [self toggleKeyboard];
+    } else if (!visible && [self isSoftKeyboardVisible]) {
+        [self toggleKeyboard];
+    }
+#endif
 }
 
 - (void)toggleKeyboard{

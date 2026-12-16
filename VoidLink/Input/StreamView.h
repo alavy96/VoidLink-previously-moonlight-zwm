@@ -91,6 +91,8 @@ NS_INLINE StreamInputGeometry StreamInputGeometryMake(CGRect bounds, CGFloat asp
 
 - (void)readyToBringUpSoftKeyboardByToolbox;
 - (void)toggleSoftKeyboardFromButton;
+- (BOOL)isSoftKeyboardVisible;
+- (void)setDuoTabletopKeyboardVisible:(BOOL)visible;
 - (void)remoteTextInputForTvOS;
 - (void)keyboardWillShow:(NSNotification *)notification;
 - (void)keyboardWillHide;
