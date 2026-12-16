@@ -8,9 +8,19 @@ on:
 jobs:
   build:
     name: Build Unsigned VoidLink IPA
-    runs-on: macos-latest
+    runs-on: xcode-27
 
     steps:
+      - name: Select latest Xcode 27
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XCODE_APP=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
