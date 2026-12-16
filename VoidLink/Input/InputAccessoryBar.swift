@@ -939,10 +939,20 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
         persistButtonRecords()
     }
 
+    private static let omarchyToolbarSeededKey = "VoidLinkOmarchyToolbarSeededV1"
+
     private func loadPersistedButtons() {
         let persistedRecords = Self.fetchPersistedButtonRecords()
         if persistedRecords.isEmpty {
             buttonRecords = Self.defaultButtonRecords
+            UserDefaults.standard.set(true, forKey: Self.omarchyToolbarSeededKey)
+            refreshItemTitlesFromRecords()
+            persistButtonRecords()
+        } else if !UserDefaults.standard.bool(forKey: Self.omarchyToolbarSeededKey) {
+            let existingCmds = Set(persistedRecords.map { $0.cmdString.uppercased() })
+            let missingOmarchy = Self.omarchyButtonRecords.filter { !existingCmds.contains($0.cmdString.uppercased()) }
+            buttonRecords = missingOmarchy + persistedRecords
+            UserDefaults.standard.set(true, forKey: Self.omarchyToolbarSeededKey)
             refreshItemTitlesFromRecords()
             persistButtonRecords()
         } else {
@@ -1205,8 +1215,24 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
         (UIApplication.shared.delegate as? AppDelegate)?.managedObjectContext
     }
 
-    private static var defaultButtonRecords: [InputAccessoryBarButtonRecord] {
+    private static var omarchyButtonRecords: [InputAccessoryBarButtonRecord] {
         [
+            InputAccessoryBarButtonRecord(buttonLabel: "Apps", cmdString: "WIN+SPACE"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Menu", cmdString: "WIN+ALT+SPACE"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Term", cmdString: "WIN+ENTER"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Close", cmdString: "WIN+W"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Zen", cmdString: "WIN+SHIFT+B"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Files", cmdString: "WIN+SHIFT+F"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Scratch", cmdString: "WIN+S"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS1", cmdString: "WIN+1"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS2", cmdString: "WIN+2"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS3", cmdString: "WIN+3"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS4", cmdString: "WIN+4"),
+        ]
+    }
+
+    private static var defaultButtonRecords: [InputAccessoryBarButtonRecord] {
+        omarchyButtonRecords + [
             InputAccessoryBarButtonRecord(buttonLabel: "Win", cmdString: "WIN"),
             InputAccessoryBarButtonRecord(buttonLabel: "Esc", cmdString: "ESC"),
             InputAccessoryBarButtonRecord(buttonLabel: "Ctrl", cmdString: "CTRL+Null"),
