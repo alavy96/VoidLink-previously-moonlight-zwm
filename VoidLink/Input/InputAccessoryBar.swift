@@ -939,7 +939,13 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
         persistButtonRecords()
     }
 
-    private static let omarchyToolbarSeededKey = "VoidLinkOmarchyToolbarSeededV1"
+    private static let omarchyToolbarSeededKey = "VoidLinkOmarchyToolbarSeededV2"
+
+    private static let legacyOmarchyCmdsV1: Set<String> = [
+        "WIN+SPACE", "WIN+ALT+SPACE", "WIN+ENTER", "WIN+W",
+        "WIN+SHIFT+B", "WIN+SHIFT+F", "WIN+S",
+        "WIN+1", "WIN+2", "WIN+3", "WIN+4",
+    ]
 
     private func loadPersistedButtons() {
         let persistedRecords = Self.fetchPersistedButtonRecords()
@@ -949,9 +955,10 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
             refreshItemTitlesFromRecords()
             persistButtonRecords()
         } else if !UserDefaults.standard.bool(forKey: Self.omarchyToolbarSeededKey) {
-            let existingCmds = Set(persistedRecords.map { $0.cmdString.uppercased() })
+            let cleaned = persistedRecords.filter { !Self.legacyOmarchyCmdsV1.contains($0.cmdString.uppercased()) }
+            let existingCmds = Set(cleaned.map { $0.cmdString.uppercased() })
             let missingOmarchy = Self.omarchyButtonRecords.filter { !existingCmds.contains($0.cmdString.uppercased()) }
-            buttonRecords = missingOmarchy + persistedRecords
+            buttonRecords = missingOmarchy + cleaned
             UserDefaults.standard.set(true, forKey: Self.omarchyToolbarSeededKey)
             refreshItemTitlesFromRecords()
             persistButtonRecords()
@@ -1215,19 +1222,21 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
         (UIApplication.shared.delegate as? AppDelegate)?.managedObjectContext
     }
 
+    // om-01 Hyprland swaps Alt <-> Super (altwin:swap_alt_win) on Sunshine's virtual keyboard,
+    // so ALT+... arrives as SUPER+... in Hyprland (Omarchy launcher, workspaces, apps).
     private static var omarchyButtonRecords: [InputAccessoryBarButtonRecord] {
         [
-            InputAccessoryBarButtonRecord(buttonLabel: "Apps", cmdString: "WIN+SPACE"),
-            InputAccessoryBarButtonRecord(buttonLabel: "Menu", cmdString: "WIN+ALT+SPACE"),
-            InputAccessoryBarButtonRecord(buttonLabel: "Term", cmdString: "WIN+ENTER"),
-            InputAccessoryBarButtonRecord(buttonLabel: "Close", cmdString: "WIN+W"),
-            InputAccessoryBarButtonRecord(buttonLabel: "Zen", cmdString: "WIN+SHIFT+B"),
-            InputAccessoryBarButtonRecord(buttonLabel: "Files", cmdString: "WIN+SHIFT+F"),
-            InputAccessoryBarButtonRecord(buttonLabel: "Scratch", cmdString: "WIN+S"),
-            InputAccessoryBarButtonRecord(buttonLabel: "WS1", cmdString: "WIN+1"),
-            InputAccessoryBarButtonRecord(buttonLabel: "WS2", cmdString: "WIN+2"),
-            InputAccessoryBarButtonRecord(buttonLabel: "WS3", cmdString: "WIN+3"),
-            InputAccessoryBarButtonRecord(buttonLabel: "WS4", cmdString: "WIN+4"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Apps", cmdString: "ALT+SPACE"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Menu", cmdString: "ALT+WIN+SPACE"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Term", cmdString: "ALT+ENTER"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Close", cmdString: "ALT+W"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Zen", cmdString: "ALT+SHIFT+B"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Files", cmdString: "ALT+SHIFT+F"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Scratch", cmdString: "ALT+S"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS1", cmdString: "ALT+1"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS2", cmdString: "ALT+2"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS3", cmdString: "ALT+3"),
+            InputAccessoryBarButtonRecord(buttonLabel: "WS4", cmdString: "ALT+4"),
         ]
     }
 
