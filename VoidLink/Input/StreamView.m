@@ -424,8 +424,8 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (void)positionDuoTabletopToolbarWithKeyboardNotification:(NSNotification *)notification {
 #if !TARGET_OS_TV
-    if (!duoTabletopToolbar || !self->streamFrameTopLayerView) return;
-    UIView *container = self->streamFrameTopLayerView;
+    if (!duoTabletopToolbar || !self.streamFrameTopLayerView) return;
+    UIView *container = self.streamFrameTopLayerView;
     CGFloat barHeight = GenericUtils.inputAccessoryBarHeight;
     CGFloat containerWidth = container.bounds.size.width;
     CGFloat containerHeight = container.bounds.size.height;
