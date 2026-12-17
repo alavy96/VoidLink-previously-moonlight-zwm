@@ -1,0 +1,44 @@
+{
+  "name": "VoidLink Duo (alavy96)",
+  "subtitle": "Custom VoidLink builds for iPhone Duo + Omarchy",
+  "description": "Personal unsigned VoidLink builds compiled with Xcode 27.3 for iPhone Duo (Tabletop Mode + Omarchy keyboard toolbar).",
+  "identifier": "com.alavy96.voidlink.source",
+  "sourceURL": "https://raw.githubusercontent.com/alavy96/VoidLink-previously-moonlight-zwm/Integration/sidestore-source.json",
+  "iconURL": "https://raw.githubusercontent.com/alavy96/VoidLink-previously-moonlight-zwm/Integration/VoidLink/Images.xcassets/AppIcon.appiconset/1024x%20icon.png",
+  "apps": [
+    {
+      "name": "VoidLink",
+      "bundleIdentifier": "com.voidlink.tf.iOS",
+      "developerName": "The-Fried-Fish / alavy96",
+      "subtitle": "Moonlight client with iPhone Duo Tabletop Mode & Omarchy toolbar",
+      "localizedDescription": "VoidLink (Integration branch) built with Xcode 27.3 (iphoneos27.3) for native iPhone Duo unfolded display, portrait tabletop mode (top-half stream + bottom keyboard), and Omarchy Soft Keyboard Toolbar preset.",
+      "iconURL": "https://raw.githubusercontent.com/alavy96/VoidLink-previously-moonlight-zwm/Integration/VoidLink/Images.xcassets/AppIcon.appiconset/1024x%20icon.png",
+      "tintColor": "#3B82F6",
+      "category": "utilities",
+      "version": "0.0.1",
+      "versionDate": "2026-12-16T22:32:00-05:00",
+      "versionDescription": "Xcode 27.3 (iphoneos27.3). Added Duo Portrait Tabletop Mode and Omarchy Soft Keyboard Toolbar preset.",
+      "downloadURL": "https://github.com/alavy96/VoidLink-previously-moonlight-zwm/releases/download/duo-2026.12.16-1/VoidLink-unsigned.ipa",
+      "size": 19381493,
+      "minOSVersion": "14.0",
+      "versions": [
+        {
+          "version": "0.0.1",
+          "buildVersion": "x",
+          "date": "2026-12-16T22:32:00-05:00",
+          "localizedDescription": "Xcode 27.3 (iphoneos27.3). Added Duo Portrait Tabletop Mode and Omarchy Soft Keyboard Toolbar preset.",
+          "downloadURL": "https://github.com/alavy96/VoidLink-previously-moonlight-zwm/releases/download/duo-2026.12.16-1/VoidLink-unsigned.ipa",
+          "size": 19381493,
+          "minOSVersion": "14.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Discover and stream from local Sunshine/Moonlight hosts."
+        }
+      }
+    }
+  ],
+  "news": []
+}
