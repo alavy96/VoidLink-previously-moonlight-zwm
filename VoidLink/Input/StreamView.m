@@ -100,6 +100,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     BOOL keyboardLiftedByCursorMode; // the soft keyboard is open in touchpad Zoom mode, placed around the cursor
     CGRect cursorKeyboardFrame; // latest keyboard end frame (screen coordinates) seen in that mode
     UILabel* keyboardToggleTip;
+    UIView* duoTabletopToolbar;
     
     UIKeyModifierFlags comboKeyModifierFlags;
     
@@ -421,6 +422,51 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 #endif
 }
 
+- (void)positionDuoTabletopToolbarWithKeyboardNotification:(NSNotification *)notification {
+#if !TARGET_OS_TV
+    if (!duoTabletopToolbar || !self->streamFrameTopLayerView) return;
+    UIView *container = self->streamFrameTopLayerView;
+    CGFloat barHeight = GenericUtils.inputAccessoryBarHeight;
+    CGFloat containerWidth = container.bounds.size.width;
+    CGFloat containerHeight = container.bounds.size.height;
+    CGFloat topOfBottomHalf = containerHeight * 0.5;
+    CGFloat keyboardMinY = containerHeight;
+    if (notification.userInfo[UIKeyboardFrameEndUserInfoKey]) {
+        CGRect kbFrame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+        UIScreen *screen = [PublicUtils screenForView:self];
+        CGRect kbInContainer = [screen.coordinateSpace convertRect:kbFrame toCoordinateSpace:container];
+        if (!CGRectIsEmpty(kbInContainer)) {
+            keyboardMinY = CGRectGetMinY(kbInContainer);
+        }
+    }
+    CGFloat gapHeight = MAX(0, keyboardMinY - topOfBottomHalf);
+    CGFloat barY;
+    if (gapHeight >= barHeight) {
+        barY = topOfBottomHalf + floor((gapHeight - barHeight) * 0.5);
+    } else {
+        barY = MAX(topOfBottomHalf, keyboardMinY - barHeight - 4);
+    }
+    duoTabletopToolbar.frame = CGRectMake(0, barY, containerWidth, barHeight);
+    if (duoTabletopToolbar.superview != container) {
+        [container addSubview:duoTabletopToolbar];
+    }
+    [container bringSubviewToFront:duoTabletopToolbar];
+#endif
+}
+
+- (void)removeDuoTabletopToolbar {
+#if !TARGET_OS_TV
+    if (!duoTabletopToolbar) return;
+    if (@available(iOS 13.0, *)) {
+        if ([duoTabletopToolbar isKindOfClass:[InputAccessoryBar class]]) {
+            [(InputAccessoryBar *)duoTabletopToolbar releasePressedKeys];
+        }
+    }
+    [duoTabletopToolbar removeFromSuperview];
+    duoTabletopToolbar = nil;
+#endif
+}
+
 - (void)keyboardWillShow:(NSNotification *)notification{
 #if TARGET_OS_TV
     (void)notification;
@@ -430,12 +476,14 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     NSLog(@"keyboard will show markmark %d", isInputingText);
 
     // In iPhone Duo portrait tabletop mode (partially open), the stream is pinned to the top half
-    // above the crease and the keyboard occupies the bottom half: never lift or occlude-pan the stream.
+    // above the crease and the keyboard occupies the bottom half: never lift or occlude-pan the stream,
+    // and dock the shortcut toolbar in the black strip on the bottom (keyboard) half.
     if ([self isDuoTabletopMode] && keyInputField.isFirstResponder) {
         isInputingText = true;
         HeightViewLiftedTo = 0;
         keyboardLiftedByCursorMode = NO;
         [RelativeTouchGestureHandler updateKeyboardOcclusion:0];
+        [self positionDuoTabletopToolbarWithKeyboardNotification:notification];
         [self refreshKeyboardToggleRecognizer:settings.keyboardToggleFingers.intValue];
         if (keyboardToggleTip.superview && !keyboardToggleTip.hidden) [OnScreenWidgetView restoreFromTemporaryHideAll];
         [keyboardToggleTip removeFromSuperview];
@@ -581,6 +629,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         InputAccessoryBar* bar = (InputAccessoryBar* ) keyInputField.inputAccessoryView;
         if(bar) [bar releasePressedKeys];
     }
+    [self removeDuoTabletopToolbar];
     
     dockedKeyboardActionDetected = true;
     // NSLog(@"keyboard will hide markmark %f", CACurrentMediaTime());
@@ -802,9 +851,15 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
                 }
             }
             if (@available(iOS 13.0, *)) {
+                [self removeDuoTabletopToolbar];
                 InputAccessoryBar *barView = [[InputAccessoryBar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, GenericUtils.inputAccessoryBarHeight)];
                 barView.delegate = self;
-                keyInputField.inputAccessoryView = barView;
+                if ([self isDuoTabletopMode]) {
+                    keyInputField.inputAccessoryView = nil;
+                    duoTabletopToolbar = barView;
+                } else {
+                    keyInputField.inputAccessoryView = barView;
+                }
             }
             else {
                 keyInputField.inputAccessoryView = customToolbarView;

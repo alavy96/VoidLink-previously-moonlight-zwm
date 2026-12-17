@@ -939,12 +939,16 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
         persistButtonRecords()
     }
 
-    private static let omarchyToolbarSeededKey = "VoidLinkOmarchyToolbarSeededV2"
+    private static let omarchyToolbarSeededKey = "VoidLinkOmarchyToolbarSeededV3"
 
-    private static let legacyOmarchyCmdsV1: Set<String> = [
+    private static let legacyOmarchyCmds: Set<String> = [
         "WIN+SPACE", "WIN+ALT+SPACE", "WIN+ENTER", "WIN+W",
         "WIN+SHIFT+B", "WIN+SHIFT+F", "WIN+S",
         "WIN+1", "WIN+2", "WIN+3", "WIN+4",
+        "ALT+SPACE", "ALT+WIN+SPACE", "ALT+ENTER", "ALT+W",
+        "ALT+SHIFT+B", "ALT+SHIFT+F", "ALT+S",
+        "ALT+1", "ALT+2", "ALT+3", "ALT+4",
+        "ALT+NULL",
     ]
 
     private func loadPersistedButtons() {
@@ -955,7 +959,14 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
             refreshItemTitlesFromRecords()
             persistButtonRecords()
         } else if !UserDefaults.standard.bool(forKey: Self.omarchyToolbarSeededKey) {
-            let cleaned = persistedRecords.filter { !Self.legacyOmarchyCmdsV1.contains($0.cmdString.uppercased()) }
+            let cleaned = persistedRecords.compactMap { record -> InputAccessoryBarButtonRecord? in
+                let upper = record.cmdString.uppercased()
+                if Self.legacyOmarchyCmds.contains(upper) { return nil }
+                if upper == "WIN" {
+                    return InputAccessoryBarButtonRecord(buttonLabel: record.buttonLabel, cmdString: "WIN+Null")
+                }
+                return record
+            }
             let existingCmds = Set(cleaned.map { $0.cmdString.uppercased() })
             let missingOmarchy = Self.omarchyButtonRecords.filter { !existingCmds.contains($0.cmdString.uppercased()) }
             buttonRecords = missingOmarchy + cleaned
@@ -1226,6 +1237,7 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
     // so ALT+... arrives as SUPER+... in Hyprland (Omarchy launcher, workspaces, apps).
     private static var omarchyButtonRecords: [InputAccessoryBarButtonRecord] {
         [
+            InputAccessoryBarButtonRecord(buttonLabel: "Super", cmdString: "ALT+Null"),
             InputAccessoryBarButtonRecord(buttonLabel: "Apps", cmdString: "ALT+SPACE"),
             InputAccessoryBarButtonRecord(buttonLabel: "Menu", cmdString: "ALT+WIN+SPACE"),
             InputAccessoryBarButtonRecord(buttonLabel: "Term", cmdString: "ALT+ENTER"),
@@ -1242,10 +1254,9 @@ final class InputAccessoryBar: UIView, UIScrollViewDelegate, WidgetPickerViewCon
 
     private static var defaultButtonRecords: [InputAccessoryBarButtonRecord] {
         omarchyButtonRecords + [
-            InputAccessoryBarButtonRecord(buttonLabel: "Win", cmdString: "WIN"),
+            InputAccessoryBarButtonRecord(buttonLabel: "Win", cmdString: "WIN+Null"),
             InputAccessoryBarButtonRecord(buttonLabel: "Esc", cmdString: "ESC"),
             InputAccessoryBarButtonRecord(buttonLabel: "Ctrl", cmdString: "CTRL+Null"),
-            InputAccessoryBarButtonRecord(buttonLabel: "Alt", cmdString: "ALT+Null"),
             InputAccessoryBarButtonRecord(buttonLabel: "Shift", cmdString: "SHIFT+Null"),
             InputAccessoryBarButtonRecord(buttonLabel: "Tab", cmdString: "TAB+Null"),
             InputAccessoryBarButtonRecord(buttonLabel: "←", cmdString: "LEFTARR"),
