@@ -101,6 +101,13 @@ struct Vertex {
     vector_float2 texCoord;
 };
 
+struct SpatialFillParams {
+    float warpStrength;
+    float sharpenStrength;
+    float invWidth;
+    float invHeight;
+};
+
 static const NSUInteger MaxFramesInFlight = 3;
 
 // EDR tone-mapping is possible but it's unclear how
@@ -141,6 +148,7 @@ static void setCurrentColorSpaceName(NSString *name) {
     size_t _lastDrawableHeight;
     id<MTLBuffer> _CscParamsBuffer;
     id<MTLBuffer> _VideoVertexBuffer;
+    struct SpatialFillParams _spatialFillParams;
     
     CFStringRef _nonFullHdrColorSpace;
     MTLPixelFormat _nonFullHdrPixelFormat;
@@ -549,7 +557,19 @@ static void setCurrentColorSpaceName(NSString *name) {
     // Determine the correct scaled size for the video region
     CGRect src = CGRectMake(0.0, 0.0, [frame width], [frame height]);
     CGRect dst = CGRectMake(0.0, 0.0, drawableWidth, drawableHeight);
-    [self scaleSource:&src toDest:&dst];
+
+    float frameAspect = (float)[frame width] / MAX((float)[frame height], 1.0f);
+    float drawableAspect = (float)drawableWidth / MAX((float)drawableHeight, 1.0f);
+    BOOL useSpatialFill = (drawableAspect > 1.05f) && (frameAspect > drawableAspect + 0.15f);
+    if (!useSpatialFill) {
+        [self scaleSource:&src toDest:&dst];
+    }
+
+    _spatialFillParams.warpStrength = useSpatialFill ? 0.65f : 0.0f;
+    BOOL isUpscaling = ([frame width] + 80 < drawableWidth) || ([frame height] + 80 < drawableHeight);
+    _spatialFillParams.sharpenStrength = isUpscaling ? 0.45f : 0.0f;
+    _spatialFillParams.invWidth = 1.0f / MAX((float)[frame width], 1.0f);
+    _spatialFillParams.invHeight = 1.0f / MAX((float)[frame height], 1.0f);
 
     // Convert screen space to normalized device coordinates
     CGRect renderRect;
@@ -806,6 +826,7 @@ static void setCurrentColorSpaceName(NSString *name) {
             [renderEncoder setFragmentBytes:&_currentEDRHeadroom length:sizeof(float) atIndex:1];
         }
 #endif
+        [renderEncoder setFragmentBytes:&_spatialFillParams length:sizeof(_spatialFillParams) atIndex:2];
         [renderEncoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
         [renderEncoder endEncoding];
 

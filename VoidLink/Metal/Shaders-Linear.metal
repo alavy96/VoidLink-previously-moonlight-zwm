@@ -23,6 +23,14 @@ struct CscParams
     float3 offsets;
 };
 
+struct SpatialFillParams
+{
+    float warpStrength;
+    float sharpenStrength;
+    float invWidth;
+    float invHeight;
+};
+
 // PQ (SMPTE ST 2084) constants for inverse EOTF
 constant float PQ_C1 = 0.8359375;          // 3424/4096
 constant float PQ_C2 = 18.8515625;         // 2413/128
@@ -72,15 +80,41 @@ float3 pq_to_linear_rgb(float3 pq_rgb) {
     );
 }
 
+inline float2 applySpatialFillLinear(float2 uv, float warpStrength)
+{
+    if (warpStrength <= 0.001f) return uv;
+    float d = uv.x * 2.0f - 1.0f;
+    float ad = abs(d);
+    float warped = sign(d) * mix(ad, pow(ad, 1.35f), warpStrength);
+    return float2(clamp(warped * 0.5f + 0.5f, 0.0f, 1.0f), uv.y);
+}
+
+inline float sampleLumaCASLinear(texture2d<float> lum, float2 uv, constant SpatialFillParams &p)
+{
+    float c = lum.sample(s, uv).r;
+    if (p.sharpenStrength <= 0.001f) return c;
+    float n = lum.sample(s, uv + float2(0.0f, -p.invHeight)).r;
+    float b = lum.sample(s, uv + float2(0.0f,  p.invHeight)).r;
+    float w = lum.sample(s, uv + float2(-p.invWidth, 0.0f)).r;
+    float e = lum.sample(s, uv + float2( p.invWidth, 0.0f)).r;
+    float mn = min(c, min(min(n, b), min(w, e)));
+    float mx = max(c, max(max(n, b), max(w, e)));
+    float amp = clamp(min(mn, 1.0f - mx) / max(mx, 1e-4f), 0.0f, 1.0f);
+    float weight = -p.sharpenStrength * 0.25f * sqrt(amp);
+    return clamp((c + (n + b + w + e) * weight) / (1.0f + 4.0f * weight), 0.0f, 1.0f);
+}
+
 fragment float4 yuvToLinear(Vertex v [[ stage_in ]],
                             constant CscParams &cscParams [[ buffer(0) ]],
                             constant float &edrHeadroom [[ buffer(1) ]],
+                            constant SpatialFillParams &sfParams [[ buffer(2) ]],
                             texture2d<float> luminancePlane [[ texture(0) ]],
                             texture2d<float> chrominancePlane [[ texture(1) ]])
 {
+    float2 uv = applySpatialFillLinear(v.texCoords, sfParams.warpStrength);
     // 1. Sample the textures to get the raw float value from the GPU hardware.
-    float3 yuv_hardware_normalized = float3(luminancePlane.sample(s, v.texCoords).r,
-                                          chrominancePlane.sample(s, v.texCoords).rg);
+    float3 yuv_hardware_normalized = float3(sampleLumaCASLinear(luminancePlane, uv, sfParams),
+                                          chrominancePlane.sample(s, uv).rg);
 
     // 2. Reverse the hardware normalization to get back to the approximate 10-bit integer value.
     // This reverses the server's (v_10bit << 6) and the hardware's (/ 65535.0) operations.
