@@ -142,6 +142,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     BOOL _duoTabletopModeActive;
     BOOL _keyboardOpenedByDuoTabletop;
     BOOL _duoTabletopKeyboardAttempted;
+    NSTimer *_duoOrientationRelaunchTimer;
+    BOOL _duoOrientationRelaunching;
     bool viewIsBeingResized;
     WidgetCanvasView *_widgetCanvas;
     bool previousOnScreenWidgetEnabled;
@@ -709,6 +711,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
                 }
             }
         }
+        [_streamView syncDuoTabletopToolbarForCurrentMode];
+        [self scheduleDuoOrientationCheck];
         return;
     }
     _duoTabletopModeActive = active;
@@ -737,6 +741,51 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         }
         [self applyRestingStreamViewOffsetIfAtRest];
     }
+    [_streamView syncDuoTabletopToolbarForCurrentMode];
+    [self scheduleDuoOrientationCheck];
+#endif
+}
+
+- (void)scheduleDuoOrientationCheck {
+#if !TARGET_OS_TV
+    if (!PublicUtils.isFoldableIPhone || !_streamConnected || _duoOrientationRelaunching) return;
+    if (!self.streamConfig || self.streamConfig.width <= 0 || self.streamConfig.height <= 0) return;
+    if (![self.streamConfig.appName isEqualToString:@"Desktop"]) return;
+    if (self.mainFrameViewcontroller.settingsViewExpanded) return;
+
+    CGSize size = self.view.bounds.size;
+    BOOL viewIsPortrait = size.height > size.width;
+    BOOL isBent = (PublicUtils.hingeStatus == VLHingeStatusPartiallyOpen);
+    BOOL wantPortrait = viewIsPortrait && !isBent;
+    BOOL streamIsPortrait = self.streamConfig.height > self.streamConfig.width;
+    if (wantPortrait == streamIsPortrait) {
+        [_duoOrientationRelaunchTimer invalidate];
+        _duoOrientationRelaunchTimer = nil;
+        return;
+    }
+
+    int shortSide = MIN(self.streamConfig.width, self.streamConfig.height);
+    int longSide = MAX(self.streamConfig.width, self.streamConfig.height);
+    int targetW = wantPortrait ? shortSide : longSide;
+    int targetH = wantPortrait ? longSide : shortSide;
+
+    [_duoOrientationRelaunchTimer invalidate];
+    __weak typeof(self) weakSelf = self;
+    _duoOrientationRelaunchTimer = [NSTimer scheduledTimerWithTimeInterval:0.8 repeats:NO block:^(NSTimer * _Nonnull timer) {
+        (void)timer;
+        StreamFrameViewController *strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf->_streamConnected || strongSelf->_duoOrientationRelaunching) return;
+        strongSelf->_duoOrientationRelaunchTimer = nil;
+        CGSize curSize = strongSelf.view.bounds.size;
+        BOOL curWantPortrait = (curSize.height > curSize.width) && (PublicUtils.hingeStatus != VLHingeStatusPartiallyOpen);
+        BOOL curStreamPortrait = strongSelf.streamConfig.height > strongSelf.streamConfig.width;
+        if (curWantPortrait == curStreamPortrait) return;
+        strongSelf->_duoOrientationRelaunching = YES;
+        MainFrameViewController *mainVC = strongSelf.mainFrameViewcontroller;
+        Log(LOG_I, @"Duo orientation changed: relaunching Desktop at %dx%d", targetW, targetH);
+        [strongSelf returnToMainFrame];
+        [mainVC relaunchDesktopWithWidth:targetW height:targetH];
+    }];
 #endif
 }
 
@@ -1754,6 +1803,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     if (parent == nil) {
 #if !TARGET_OS_TV
         _streamConnected = NO;
+        [_duoOrientationRelaunchTimer invalidate];
+        _duoOrientationRelaunchTimer = nil;
         _pendingKeyboardMouseConnectionTip = NO;
         _pendingKeyboardMouseStreamingTip = NO;
         _onboardingWidgetProfileReloadPending = NO;
@@ -1988,6 +2039,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 - (void)returnToMainFrame {
 #if !TARGET_OS_TV
     _streamConnected = NO;
+    [_duoOrientationRelaunchTimer invalidate];
+    _duoOrientationRelaunchTimer = nil;
     _pendingKeyboardMouseConnectionTip = NO;
     _pendingKeyboardMouseStreamingTip = NO;
     _onboardingWidgetProfileReloadPending = NO;
@@ -2294,6 +2347,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 #if !TARGET_OS_TV
         [FoundationClipboardUI attachToStreamViewController:self];
         self->_streamConnected = YES;
+        [self updateDuoTabletopMode];
         // Devices connected before the observers were installed emit no new connection event.
         [self checkConnectedKeyboardMouseTip];
         [self startStreamOnboardingIfNeeded];
@@ -2948,7 +3002,7 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
 }
 
 - (void)captureStreamOrientationIfNeeded {
-    if (!PublicUtils.isIPhone || _streamOrientationLockEnded || _streamOrientationMask != 0) return;
+    if (!PublicUtils.isNonFoldableIPhone || _streamOrientationLockEnded || _streamOrientationMask != 0) return;
 
     UIWindow *window = self.viewIfLoaded.window ?: self.navigationController.viewIfLoaded.window;
     if (!window) return;

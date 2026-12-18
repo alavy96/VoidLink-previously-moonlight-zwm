@@ -1154,6 +1154,19 @@ static NSMutableSet* hostList;
     _streamConfig.serverCert = app.host.serverCert;
     _streamConfig.serverCodecModeSupport = app.host.serverCodecModeSupport;
     [self reloadStreamConfig:app];
+#if !TARGET_OS_TV
+    if (PublicUtils.isFoldableIPhone && [app.name isEqualToString:@"Desktop"] && _streamConfig.width > 0 && _streamConfig.height > 0) {
+        UIWindow *window = self.viewIfLoaded.window ?: UIApplication.sharedApplication.windows.firstObject;
+        CGSize winSize = window ? window.bounds.size : self.view.bounds.size;
+        BOOL viewIsPortrait = winSize.height > winSize.width;
+        BOOL isBent = (PublicUtils.hingeStatus == VLHingeStatusPartiallyOpen);
+        BOOL wantPortrait = viewIsPortrait && !isBent;
+        int shortSide = MIN(_streamConfig.width, _streamConfig.height);
+        int longSide = MAX(_streamConfig.width, _streamConfig.height);
+        _streamConfig.width = wantPortrait ? shortSide : longSide;
+        _streamConfig.height = wantPortrait ? longSide : shortSide;
+    }
+#endif
 }
 
 - (void) reloadStreamConfig:(TemporaryApp *)app {
@@ -1431,6 +1444,23 @@ static NSMutableSet* hostList;
     if(self.revealViewController.isStreaming) return;
     [self prepareToStreamApp:app];
     [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+}
+
+- (void)relaunchDesktopWithWidth:(int)width height:(int)height {
+    TemporaryApp *app = launchedApp;
+    if (!app || width <= 0 || height <= 0) return;
+    if (![app.name isEqualToString:@"Desktop"]) return;
+    [self quitApp:app showLoadingFrame:NO completion:^(BOOL success) {
+        (void)success;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (self.revealViewController.isStreaming || self->launchedApp != app) return;
+            app.host.currentGame = nil;
+            [self prepareToStreamApp:app];
+            self->_streamConfig.width = width;
+            self->_streamConfig.height = height;
+            [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+        });
+    }];
 }
 
 - (void)appLongClicked:(TemporaryApp *)app view:(UIView *)view {

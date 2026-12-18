@@ -101,6 +101,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     CGRect cursorKeyboardFrame; // latest keyboard end frame (screen coordinates) seen in that mode
     UILabel* keyboardToggleTip;
     UIView* duoTabletopToolbar;
+    CGFloat duoLastKeyboardMinY;
     
     UIKeyModifierFlags comboKeyModifierFlags;
     
@@ -430,27 +431,70 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     CGFloat containerWidth = container.bounds.size.width;
     CGFloat containerHeight = container.bounds.size.height;
     CGFloat topOfBottomHalf = containerHeight * 0.5;
-    CGFloat keyboardMinY = containerHeight;
+    CGFloat keyboardMinY = duoLastKeyboardMinY;
     if (notification.userInfo[UIKeyboardFrameEndUserInfoKey]) {
         CGRect kbFrame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
-        UIScreen *screen = [PublicUtils screenForView:self];
-        CGRect kbInContainer = [screen.coordinateSpace convertRect:kbFrame toCoordinateSpace:container];
-        if (!CGRectIsEmpty(kbInContainer)) {
+        CGRect kbInContainer = CGRectZero;
+        if (container.window) {
+            CGRect kbInWindow = [container.window convertRect:kbFrame fromWindow:nil];
+            kbInContainer = [container convertRect:kbInWindow fromView:container.window];
+        } else {
+            UIScreen *screen = [PublicUtils screenForView:self];
+            kbInContainer = [screen.coordinateSpace convertRect:kbFrame toCoordinateSpace:container];
+        }
+        if (!CGRectIsEmpty(kbInContainer) && CGRectGetMinY(kbInContainer) > 0 && CGRectGetMinY(kbInContainer) <= containerHeight) {
             keyboardMinY = CGRectGetMinY(kbInContainer);
+            duoLastKeyboardMinY = keyboardMinY;
         }
     }
-    CGFloat gapHeight = MAX(0, keyboardMinY - topOfBottomHalf);
     CGFloat barY;
-    if (gapHeight >= barHeight) {
-        barY = topOfBottomHalf + floor((gapHeight - barHeight) * 0.5);
+    if (keyboardMinY > topOfBottomHalf) {
+        CGFloat gapHeight = keyboardMinY - topOfBottomHalf;
+        if (gapHeight >= barHeight) {
+            barY = topOfBottomHalf + floor((gapHeight - barHeight) * 0.5);
+        } else {
+            barY = topOfBottomHalf + 4;
+        }
     } else {
-        barY = MAX(topOfBottomHalf, keyboardMinY - barHeight - 4);
+        barY = topOfBottomHalf + 6;
     }
+    duoTabletopToolbar.translatesAutoresizingMaskIntoConstraints = YES;
+    duoTabletopToolbar.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin;
     duoTabletopToolbar.frame = CGRectMake(0, barY, containerWidth, barHeight);
     if (duoTabletopToolbar.superview != container) {
         [container addSubview:duoTabletopToolbar];
     }
     [container bringSubviewToFront:duoTabletopToolbar];
+#endif
+}
+
+- (void)syncDuoTabletopToolbarForCurrentMode {
+#if !TARGET_OS_TV
+    if (![self isSoftKeyboardVisible] || !settings.showKeyboardToolbar) {
+        if (![self isDuoTabletopMode]) {
+            [self removeDuoTabletopToolbar];
+        }
+        return;
+    }
+    if (@available(iOS 13.0, *)) {
+        if ([self isDuoTabletopMode]) {
+            if (!duoTabletopToolbar && [keyInputField.inputAccessoryView isKindOfClass:[InputAccessoryBar class]]) {
+                UIView *bar = keyInputField.inputAccessoryView;
+                keyInputField.inputAccessoryView = nil;
+                duoTabletopToolbar = bar;
+                [keyInputField reloadInputViews];
+            }
+            if (duoTabletopToolbar) {
+                [self positionDuoTabletopToolbarWithKeyboardNotification:nil];
+            }
+        } else if (duoTabletopToolbar) {
+            UIView *bar = duoTabletopToolbar;
+            duoTabletopToolbar = nil;
+            [bar removeFromSuperview];
+            keyInputField.inputAccessoryView = bar;
+            [keyInputField reloadInputViews];
+        }
+    }
 #endif
 }
 
@@ -483,6 +527,14 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         HeightViewLiftedTo = 0;
         keyboardLiftedByCursorMode = NO;
         [RelativeTouchGestureHandler updateKeyboardOcclusion:0];
+        if (@available(iOS 13.0, *)) {
+            if (!duoTabletopToolbar && [keyInputField.inputAccessoryView isKindOfClass:[InputAccessoryBar class]]) {
+                UIView *bar = keyInputField.inputAccessoryView;
+                keyInputField.inputAccessoryView = nil;
+                duoTabletopToolbar = bar;
+                [keyInputField reloadInputViews];
+            }
+        }
         [self positionDuoTabletopToolbarWithKeyboardNotification:notification];
         [self refreshKeyboardToggleRecognizer:settings.keyboardToggleFingers.intValue];
         if (keyboardToggleTip.superview && !keyboardToggleTip.hidden) [OnScreenWidgetView restoreFromTemporaryHideAll];
@@ -569,6 +621,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (void)handleNonStandardKeyboard:(NSNotification *)notification{
 #if !TARGET_OS_TV
+    if ([self isDuoTabletopMode] && keyInputField.isFirstResponder && duoTabletopToolbar) {
+        [self positionDuoTabletopToolbarWithKeyboardNotification:notification];
+    }
     // keyboard height changes (predictive bar, keyboard switch) while open in cursor mode
     if(keyboardLiftedByCursorMode && keyInputField.isFirstResponder) [self updateCursorKeyboardOcclusionWithNotification:notification];
 #endif
@@ -630,6 +685,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         if(bar) [bar releasePressedKeys];
     }
     [self removeDuoTabletopToolbar];
+    duoLastKeyboardMinY = 0;
     
     dockedKeyboardActionDetected = true;
     // NSLog(@"keyboard will hide markmark %f", CACurrentMediaTime());
@@ -2358,6 +2414,7 @@ static CGFloat previousRollAngle = 0;
         [(RelativeTouchHandler*)sessionTouchHandler reset];
     }
 #endif
+    [self removeDuoTabletopToolbar];
     [keyInputField resignFirstResponder];
     keyInputField.backspaceHandler = nil;
     keyInputField.delegate = nil;

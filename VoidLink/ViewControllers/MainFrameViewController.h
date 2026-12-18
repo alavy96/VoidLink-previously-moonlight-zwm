@@ -58,6 +58,7 @@
 - (void)quitApp:(TemporaryApp *)app completion:(void (^)(BOOL success))completion NS_SWIFT_NAME(quitApp(_:completion:));
 - (void)quitApp:(TemporaryApp *)app showLoadingFrame:(BOOL)showLoadingFrame completion:(void (^)(BOOL success))completion NS_SWIFT_NAME(quitApp(_:showLoadingFrame:completion:));
 - (void)launchApp:(TemporaryApp *)app;
+- (void)relaunchDesktopWithWidth:(int)width height:(int)height;
 - (void)quitRunningAppAndStart:(TemporaryApp *)app;
 - (NSInteger)requestForBitrate:(NSInteger)bitrateKbps;
 
