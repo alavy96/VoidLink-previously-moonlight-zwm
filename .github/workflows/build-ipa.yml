@@ -1,14 +1,27 @@
-name: Build Unsigned VoidLink IPA
+name: Build & Upload VoidLink (TestFlight)
 
 on:
-  push:
-    branches: [ "Integration" ]
   workflow_dispatch:
+    inputs:
+      build_number:
+        description: "CFBundleVersion for TestFlight (leave blank to auto-increment)"
+        required: false
+        default: ""
+      upload_testflight:
+        description: "Cloud-sign and upload to TestFlight"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: build-voidlink-ios-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Unsigned VoidLink IPA
+    name: Build & Upload VoidLink (Xcode 27)
     runs-on: xcode-27
+    timeout-minutes: 90
 
     steps:
       - name: Select latest Xcode 27
@@ -32,26 +45,94 @@ jobs:
             python3 setup-deps.py
           fi
 
-      - name: Build VoidLink (unsigned Release archive)
+      - name: Resolve build number
+        id: ver
+        run: |
+          BN="${{ inputs.build_number }}"
+          if [ -z "$BN" ]; then
+            BN="$((1 + GITHUB_RUN_NUMBER))"
+          fi
+          echo "build_number=$BN" >> "$GITHUB_OUTPUT"
+          echo "Using CFBundleVersion=$BN"
+
+      - name: Archive Release (iphoneos)
         run: |
           xcodebuild \
             -project VoidLink.xcodeproj \
             -scheme VoidLink \
             -sdk iphoneos \
             -configuration Release \
+            -destination 'generic/platform=iOS' \
             archive \
             -archivePath "$PWD/build/VoidLink.xcarchive" \
+            -derivedDataPath "$PWD/build/derived" \
+            DEVELOPMENT_TEAM=5T3LJH68H8 \
+            PRODUCT_BUNDLE_IDENTIFIER=com.alavy96.voidlink \
+            MARKETING_VERSION=1.0.0 \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build_number }}" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_ENTITLEMENTS="" \
             CODE_SIGNING_ALLOWED=NO
 
+          APP=$(ls -d build/VoidLink.xcarchive/Products/Applications/*.app | head -n 1)
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ steps.ver.outputs.build_number }}" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :ApplicationProperties:CFBundleVersion ${{ steps.ver.outputs.build_number }}" build/VoidLink.xcarchive/Info.plist
+
+          echo "DTSDKName=$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$APP/Info.plist")"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" "$APP/Info.plist"
+
+      - name: Cloud-sign and upload to TestFlight
+        if: ${{ inputs.upload_testflight != false }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$(mktemp "${RUNNER_TEMP}/asc-key.XXXXXX.p8")"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          chmod 600 "$KEY_FILE"
+          printf %s "$ASC_PRIVATE_KEY_B64" | base64 --decode > "$KEY_FILE"
+
+          cat > build/ExportOptions.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>upload</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>teamID</key>
+            <string>5T3LJH68H8</string>
+            <key>uploadSymbols</key>
+            <true/>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath "$PWD/build/VoidLink.xcarchive" \
+            -exportOptionsPlist "$PWD/build/ExportOptions.plist" \
+            -exportPath "$PWD/build/TF-export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_FILE" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
       - name: Package VoidLink-unsigned.ipa
         run: |
           mkdir -p build/IPA/Payload
           cp -R build/VoidLink.xcarchive/Products/Applications/*.app build/IPA/Payload/
-          ls -la build/IPA/Payload
-          (cd build/IPA && zip -r ../../build/VoidLink-unsigned.ipa Payload)
+          (cd build/IPA && zip -qr ../../build/VoidLink-unsigned.ipa Payload)
           ls -lh build/VoidLink-unsigned.ipa
 
       - name: Upload VoidLink-unsigned.ipa
